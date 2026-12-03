@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0f172a" />
+<title>Lucky Spin · 幸运转盘</title>
+<style>
+  :root { --gold:#fbbf24; --bg:#0f172a; --panel:#1e293b; --txt:#e2e8f0; }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { background:var(--bg); color:var(--txt); font-family:-apple-system,'PingFang SC','Segoe UI',sans-serif;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; padding:20px; user-select:none; }
+  h1 { font-size:22px; letter-spacing:1px; margin-bottom:4px; }
+  .sub { font-size:12px; color:#94a3b8; margin-bottom:16px; }
+  .balance { background:var(--panel); padding:12px 22px; border-radius:14px; font-size:16px; margin-bottom:18px;
+             box-shadow:0 4px 14px rgba(0,0,0,.4); }
+  .balance b { color:var(--gold); font-size:20px; }
+  .wheel-wrap { position:relative; width:300px; height:300px; margin-bottom:22px; }
+  .pointer { position:absolute; top:-14px; left:50%; transform:translateX(-50%); z-index:5;
+             width:0; height:0; border-left:14px solid transparent; border-right:14px solid transparent;
+             border-top:26px solid #ef4444; filter:drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+  .wheel { width:300px; height:300px; border-radius:50%; border:8px solid #334155; position:relative;
+           background:conic-gradient(
+             #f59e0b 0deg 45deg, #1e293b 45deg 90deg,
+             #f59e0b 90deg 135deg, #1e293b 135deg 180deg,
+             #f59e0b 180deg 225deg, #1e293b 225deg 270deg,
+             #f59e0b 270deg 315deg, #1e293b 315deg 360deg);
+           transition:transform 4s cubic-bezier(.15,.8,.2,1); box-shadow:0 6px 24px rgba(0,0,0,.5); }
+  .wheel span { position:absolute; width:150px; left:50%; top:50%; transform-origin:0 0;
+                transform:rotate(var(--r)) translateY(-130px); text-align:center;
+                font-size:13px; font-weight:700; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.6);
+                pointer-events:none; white-space:nowrap; }
+  .hub { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:54px; height:54px;
+         border-radius:50%; background:var(--gold); display:flex; align-items:center; justify-content:center;
+         font-weight:800; color:#0f172a; z-index:3; box-shadow:0 2px 8px rgba(0,0,0,.5); }
+  .spin-btn { background:linear-gradient(135deg,#f59e0b,#fbbf24); color:#0f172a; font-weight:800; font-size:18px;
+              border:none; border-radius:16px; padding:16px 46px; cursor:pointer; letter-spacing:1px;
+              box-shadow:0 6px 18px rgba(245,158,11,.35); transition:transform .1s; }
+  .spin-btn:active { transform:scale(.96); }
+  .spin-btn:disabled { opacity:.5; pointer-events:none; }
+  .result { margin-top:16px; font-size:15px; min-height:22px; color:var(--gold); font-weight:700; }
+  .footer { margin-top:auto; padding-top:20px; font-size:11px; color:#64748b; }
+</style>
+</head>
+<body>
+  <h1>LUCKY SPIN</h1>
+  <div class="sub">幸运转盘 · Telegram Mini App 演示</div>
+
+  <div class="balance">💰 余额 <b id="balance">1000</b></div>
+
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <div class="wheel" id="wheel"></div>
+    <div class="hub">SPIN</div>
+  </div>
+
+  <button class="spin-btn" id="spinBtn">🎰 转一下 (-100)</button>
+  <div class="result" id="result"></div>
+
+  <div class="footer">LUCKY SPIN DEMO · 数据存本机 · 内购/广告接口预留</div>
+
+<script>
+// 8 个扇形奖励（按顺时针，从 0° 开始）
+const SEGMENTS = [
+  { label: '+500', value: 500 },
+  { label: '再接再厉', value: 0 },
+  { label: '+100', value: 100 },
+  { label: '+50', value: 50 },
+  { label: '+1000', value: 1000 },
+  { label: '再接再厉', value: 0 },
+  { label: '+200', value: 200 },
+  { label: '×2 翻倍', value: -1 }, // -1 表示翻倍
+];
+
+const SEG = 360 / SEGMENTS.length; // 45°
+
+let balance = Number(localStorage.getItem('lucky_balance') || 1000);
+const balanceEl = document.getElementById('balance');
+const wheelEl = document.getElementById('wheel');
+const resultEl = document.getElementById('result');
+const spinBtn = document.getElementById('spinBtn');
+
+function renderWheel() {
+  wheelEl.innerHTML = '';
+  SEGMENTS.forEach((s, i) => {
+    const span = document.createElement('span');
+    span.textContent = s.label;
+    // 每个 label 定位到扇形中心角度
+    span.style.setProperty('--r', `${i * SEG + SEG / 2}deg`);
+    wheelEl.appendChild(span);
+  });
+}
+renderWheel();
+
+function updateBalance() {
+  balanceEl.textContent = balance;
+  localStorage.setItem('lucky_balance', balance);
+}
+updateBalance();
+
+let spinning = false;
+
+spinBtn.addEventListener('click', () => {
+  if (spinning) return;
+  if (balance < 100) { resultEl.textContent = '余额不足 100，无法转盘'; return; }
+
+  spinning = true;
+  spinBtn.disabled = true;
+  resultEl.textContent = '';
+  balance -= 100;
+  updateBalance();
+
+  // 随机目标：轮盘旋转 5~7 整圈 + 随机扇区
+  const targetIndex = Math.floor(Math.random() * SEGMENTS.length);
+  const fullTurns = 5 + Math.floor(Math.random() * 3); // 5~7 圈
+  const targetAngle = fullTurns * 360 + targetIndex * SEG + SEG / 2;
+  // 因为指针在顶部(0°)，要让目标扇区中心对准顶部，需补偿
+  const currentRotation = Number(wheelEl.dataset.rot || 0);
+  const finalRotation = currentRotation + targetAngle;
+
+  wheelEl.style.transition = 'transform 4s cubic-bezier(.15,.8,.2,1)';
+  wheelEl.style.transform = `rotate(${finalRotation}deg)`;
+  wheelEl.dataset.rot = finalRotation;
+
+  setTimeout(() => {
+    const reward = SEGMENTS[targetIndex];
+    if (reward.value === -1) {
+      balance *= 2;
+      resultEl.textContent = '🎉 翻倍！余额 ×2';
+    } else if (reward.value === 0) {
+      resultEl.textContent = '😅 再接再厉，下次好运';
+    } else {
+      balance += reward.value;
+      resultEl.textContent = `🎉 中了 +${reward.value}！`;
+    }
+    updateBalance();
+    spinning = false;
+    spinBtn.disabled = false;
+  }, 4100);
+});
+
+// Telegram Mini App 就绪（预留：后续接内购/广告/云存档）
+if (window.Telegram?.WebApp) {
+  window.Telegram.WebApp.ready();
+  window.Telegram.WebApp.expand();
+}
+</script>
+</body>
+</html>
